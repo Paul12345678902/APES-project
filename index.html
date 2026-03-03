@@ -1,0 +1,753 @@
+<!DOCTYPE html>
+<html lang="en">
+
+  <head>
+    <meta charset="UTF-8">
+    <title>Untitled</title>
+    
+
+  </head>
+    
+  <body>
+  <!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>HYDRO//NODE</title>
+  <style>
+    :root{
+      --bg:#050607;
+      --panel:#070b0c;
+      --panel2:#05090a;
+      --ink:#d7ffe7;
+      --muted:#7fe9b1;
+      --dim:rgba(215,255,231,.65);
+      --green:#35ff9a;
+      --lime:#baff5a;
+      --danger:#ff3b6b;
+      --border:rgba(53,255,154,.18);
+      --shadow: 0 18px 50px rgba(0,0,0,.65);
+      --mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace;
+    }
+
+    *{box-sizing:border-box}
+    html,body{height:100%}
+    body{
+      margin:0;
+      font-family:var(--mono);
+      color:var(--ink);
+      background:var(--bg);
+      overflow-x:hidden;
+    }
+
+    /* Matrix canvas behind everything */
+    canvas#matrix{
+      position:fixed;
+      inset:0;
+      z-index:0;
+      opacity:.55;
+      filter: contrast(1.1) saturate(1.1);
+    }
+
+    /* faint vignette + scan */
+    .overlay{
+      position:fixed;
+      inset:0;
+      z-index:1;
+      pointer-events:none;
+      background:
+        radial-gradient(900px 600px at 20% 10%, rgba(53,255,154,.10), transparent 60%),
+        radial-gradient(900px 600px at 80% 30%, rgba(186,255,90,.06), transparent 60%),
+        radial-gradient(900px 700px at 50% 100%, rgba(255,59,107,.05), transparent 55%),
+        linear-gradient(to bottom, rgba(0,0,0,.25), rgba(0,0,0,.55));
+      mix-blend-mode:screen;
+    }
+    .scan{
+      position:fixed;
+      inset:0;
+      z-index:2;
+      pointer-events:none;
+      background: repeating-linear-gradient(
+        to bottom,
+        rgba(255,255,255,0.02),
+        rgba(255,255,255,0.02) 1px,
+        rgba(0,0,0,0) 3px,
+        rgba(0,0,0,0) 6px
+      );
+      opacity:.18;
+    }
+
+    /* Layout */
+    .wrap{
+      position:relative;
+      z-index:3;
+      max-width:1180px;
+      margin:0 auto;
+      padding:18px 16px 26px;
+    }
+
+    .topbar{
+      display:flex;
+      align-items:flex-start;
+      justify-content:space-between;
+      gap:14px;
+      padding:14px 14px;
+      border:1px solid var(--border);
+      border-radius:18px;
+      background:rgba(7,11,12,.78);
+      box-shadow:var(--shadow);
+      backdrop-filter: blur(6px);
+      overflow:hidden;
+      position:relative;
+    }
+    .topbar::before{
+      content:"";
+      position:absolute;
+      inset:0;
+      background: linear-gradient(90deg, transparent, rgba(53,255,154,.10), transparent);
+      transform: translateX(-40%);
+      animation: sweep 6s linear infinite;
+      opacity:.6;
+      pointer-events:none;
+    }
+    @keyframes sweep{
+      0%{transform:translateX(-60%)}
+      100%{transform:translateX(60%)}
+    }
+
+    .sig{
+      display:flex;
+      flex-direction:column;
+      gap:6px;
+      min-width: 260px;
+    }
+
+    .sigline{
+      display:flex;
+      gap:10px;
+      align-items:center;
+      font-size:12px;
+      letter-spacing:.12em;
+      text-transform:uppercase;
+      color:var(--dim);
+    }
+
+    .led{
+      width:10px;height:10px;border-radius:50%;
+      background:var(--green);
+      box-shadow:0 0 16px rgba(53,255,154,.8);
+      flex:0 0 auto;
+    }
+
+    .title{
+      margin:0;
+      font-size:26px;
+      letter-spacing:.08em;
+      text-transform:uppercase;
+      text-shadow:
+        1px 0 rgba(53,255,154,.18),
+        -1px 0 rgba(186,255,90,.14);
+    }
+
+    .prompt{
+      margin:4px 0 0;
+      font-size:13px;
+      color:rgba(215,255,231,.78);
+      line-height:1.4;
+    }
+
+    .mask{
+      width:96px;
+      height:96px;
+      border-radius:16px;
+      border:1px solid rgba(53,255,154,.22);
+      background:rgba(5,9,10,.35);
+      box-shadow: inset 0 0 22px rgba(53,255,154,.08), var(--shadow);
+      overflow:hidden;
+      flex:0 0 auto;
+      position:relative;
+    }
+    .mask img{
+      width:100%;
+      height:100%;
+      object-fit:cover;
+      opacity:.85;
+      filter: grayscale(1) contrast(1.2) brightness(1.05);
+      transform: scale(1.08);
+    }
+    .mask::after{
+      content:"";
+      position:absolute;
+      inset:0;
+      background: radial-gradient(circle at 30% 20%, rgba(186,255,90,.12), transparent 55%),
+                  radial-gradient(circle at 70% 70%, rgba(53,255,154,.10), transparent 55%);
+      mix-blend-mode:screen;
+      pointer-events:none;
+    }
+
+    .grid{
+      display:grid;
+      grid-template-columns: 1fr 1fr;
+      gap:14px;
+      margin-top:14px;
+    }
+    @media (max-width: 980px){
+      .grid{grid-template-columns:1fr}
+      .mask{display:none}
+    }
+
+    .panel{
+      border:1px solid var(--border);
+      border-radius:18px;
+      background: rgba(7,11,12,.72);
+      box-shadow: var(--shadow);
+      backdrop-filter: blur(6px);
+      overflow:hidden;
+    }
+
+    .panelHead{
+      display:flex;
+      justify-content:space-between;
+      align-items:center;
+      gap:10px;
+      padding:12px 12px;
+      border-bottom:1px solid rgba(53,255,154,.14);
+      background: rgba(5,9,10,.50);
+    }
+    .panelHead .label{
+      font-size:12px;
+      letter-spacing:.14em;
+      text-transform:uppercase;
+      color:var(--dim);
+      display:flex;
+      align-items:center;
+      gap:10px;
+    }
+    .chip{
+      font-size:11px;
+      padding:3px 8px;
+      border:1px solid rgba(53,255,154,.20);
+      border-radius:999px;
+      color:rgba(215,255,231,.78);
+      background: rgba(5,9,10,.50);
+    }
+
+    .tools{
+      display:flex;
+      gap:8px;
+      align-items:center;
+      flex-wrap:wrap;
+    }
+    .search{
+      font-family:var(--mono);
+      font-size:12px;
+      color:var(--ink);
+      background: rgba(5,9,10,.55);
+      border:1px solid rgba(53,255,154,.22);
+      border-radius:12px;
+      padding:10px 10px;
+      min-width:220px;
+      outline:none;
+    }
+    .search::placeholder{color:rgba(127,233,177,.65)}
+    .btn{
+      cursor:pointer;
+      font-family:var(--mono);
+      font-size:12px;
+      letter-spacing:.06em;
+      color:rgba(215,255,231,.92);
+      background: rgba(53,255,154,.10);
+      border:1px solid rgba(53,255,154,.28);
+      padding:10px 10px;
+      border-radius:12px;
+      transition: transform .06s ease, background .18s ease, border-color .18s ease;
+      user-select:none;
+    }
+    .btn:hover{
+      background: rgba(53,255,154,.14);
+      border-color: rgba(186,255,90,.35);
+    }
+    .btn:active{transform: translateY(1px)}
+    .btn.secondary{background: rgba(5,9,10,.55)}
+
+    .list{
+      display:grid;
+      grid-template-columns: repeat(2, minmax(0,1fr));
+      gap:10px;
+      padding:12px;
+    }
+    @media (max-width: 560px){
+      .list{grid-template-columns:1fr}
+      .search{min-width: 0; width: 100%;}
+    }
+
+    .item{
+      cursor:pointer;
+      border:1px solid rgba(186,255,90,.16);
+      border-radius:14px;
+      padding:11px 11px;
+      background: rgba(5,9,10,.40);
+      transition: transform .10s ease, border-color .18s ease, background .18s ease;
+      position:relative;
+      overflow:hidden;
+    }
+    .item:hover{
+      transform: translateY(-2px);
+      border-color: rgba(53,255,154,.34);
+      background: rgba(7,11,12,.62);
+    }
+    .item:focus{outline:none; box-shadow:0 0 0 2px rgba(53,255,154,.18)}
+    .row1{
+      display:flex;
+      justify-content:space-between;
+      align-items:center;
+      gap:10px;
+      margin-bottom:7px;
+    }
+    .fname{
+      font-size:12px;
+      color:rgba(215,255,231,.92);
+      letter-spacing:.02em;
+    }
+    .type{
+      font-size:11px;
+      color:rgba(127,233,177,.9);
+      border:1px solid rgba(127,233,177,.20);
+      padding:3px 8px;
+      border-radius:999px;
+      background: rgba(5,9,10,.35);
+      white-space:nowrap;
+    }
+    .row2{
+      font-size:13px;
+      color:rgba(215,255,231,.82);
+      line-height:1.35;
+    }
+    .row2 b{color:var(--lime); font-weight:700}
+
+    .viewer{
+      padding:12px;
+    }
+    .record{
+      border:1px solid rgba(53,255,154,.18);
+      border-radius:16px;
+      background: rgba(5,9,10,.45);
+      padding:14px;
+      min-height: 320px;
+      position:relative;
+      overflow:hidden;
+    }
+    .record::before{
+      content:"";
+      position:absolute;
+      inset:-1px;
+      background:
+        linear-gradient(115deg, rgba(53,255,154,.10), transparent 35%),
+        linear-gradient(260deg, rgba(186,255,90,.08), transparent 40%);
+      pointer-events:none;
+      opacity:.65;
+    }
+    .record > *{position:relative; z-index:1;}
+
+    .term{
+      margin:0 0 8px;
+      font-size:18px;
+      letter-spacing:.10em;
+      text-transform:uppercase;
+    }
+    .meta{
+      display:flex;
+      flex-wrap:wrap;
+      gap:8px;
+      margin: 0 0 10px;
+      color:rgba(215,255,231,.7);
+      font-size:12px;
+    }
+    .meta span{
+      border:1px solid rgba(53,255,154,.16);
+      border-radius:999px;
+      padding:4px 8px;
+      background: rgba(7,11,12,.45);
+    }
+    .def{
+      font-size:14px;
+      line-height:1.6;
+      color:rgba(215,255,231,.90);
+      margin: 8px 0 12px;
+    }
+    .ascii{
+      font-size:12px;
+      line-height:1.2;
+      color:rgba(215,255,231,.85);
+      background: rgba(7,11,12,.55);
+      border:1px solid rgba(53,255,154,.14);
+      border-radius:12px;
+      padding:10px 12px;
+      white-space:pre;
+      overflow:auto;
+    }
+
+    .toast{
+      position:fixed;
+      left:50%;
+      bottom:16px;
+      transform:translateX(-50%);
+      background: rgba(7,11,12,.92);
+      border:1px solid rgba(53,255,154,.22);
+      color:rgba(215,255,231,.90);
+      padding:10px 12px;
+      border-radius:12px;
+      box-shadow: var(--shadow);
+      opacity:0;
+      pointer-events:none;
+      transition: opacity .18s ease, transform .18s ease;
+      max-width:min(760px, calc(100vw - 24px));
+      z-index:9999;
+      font-size:12px;
+      letter-spacing:.02em;
+    }
+    .toast.show{opacity:1; transform:translateX(-50%) translateY(-6px)}
+    .toast.danger{border-color: rgba(255,59,107,.35)}
+  </style>
+</head>
+
+<body>
+  <!-- Matrix background -->
+  <canvas id="matrix"></canvas>
+  <div class="overlay"></div>
+  <div class="scan"></div>
+
+  <div class="wrap">
+    <div class="topbar">
+      <div class="sig">
+        <div class="sigline"><span class="led"></span><span>ACCESS GRANTED</span><span style="opacity:.5;">//</span><span>HYDRO NODE</span></div>
+        <h1 class="title">UNDERGROUND WATER // TERMS</h1>
+        <p class="prompt">click a file. read the record. that’s it.</p>
+      </div>
+
+      <!-- “real image” (Wikimedia Commons). If you want a different mask, swap the src. -->
+      <div class="mask" title="mask">
+        <img alt="mask"
+          src="https://commons.wikimedia.org/wiki/Special:FilePath/Guy%20Fawkes%20Mask%20Black%20and%20White.jpg" />
+      </div>
+    </div>
+
+    <div class="grid">
+      <!-- Directory -->
+      <section class="panel">
+        <div class="panelHead">
+          <div class="label"><span class="chip">directory</span><span>/water_management/terms</span></div>
+          <div class="tools">
+            <input id="search" class="search" type="text" placeholder="search…" autocomplete="off" />
+            <button id="randomBtn" class="btn secondary" type="button">random</button>
+          </div>
+        </div>
+        <div id="list" class="list"></div>
+      </section>
+
+      <!-- Viewer -->
+      <section class="panel">
+        <div class="panelHead">
+          <div class="label"><span class="chip">viewer</span><span>/term_record</span></div>
+          <div class="tools">
+            <button id="copyBtn" class="btn" type="button">copy</button>
+          </div>
+        </div>
+
+        <div class="viewer">
+          <div class="record" id="record">
+            <h2 class="term" id="term">SELECT A FILE</h2>
+            <div class="meta" id="meta"></div>
+            <div class="def" id="def">—</div>
+            <div class="ascii" id="ascii" style="display:none;"></div>
+          </div>
+        </div>
+      </section>
+    </div>
+  </div>
+
+  <div id="toast" class="toast" role="status" aria-live="polite"></div>
+
+  <script>
+    // Records (terms from your doc)
+    const records = [
+      { term:"Aqueduct", file:"Aqueduct.route", type:"infrastructure", alias:"water overpass",
+        def:"A built pathway that carries water over distance (and sometimes over valleys) so it ends up where people need it, not just where the land decided it should go.",
+        ascii:
+`source → [channel/bridge] → destination
+  /\____==== WATER ====____/\\
+      gravity does the driving`
+      },
+      { term:"Sublimation", file:"Sublimation.skip", type:"process", alias:"phase jump",
+        def:"When ice turns straight into water vapor without stopping as liquid—like it took a shortcut through the rules.",
+        ascii:
+`SOLID (ice)  --->  GAS (vapor)
+   [###]            ~ ~ ~
+(no liquid stage)`
+      },
+      { term:"Dew point", file:"DewPoint.threshold", type:"condition", alias:"air's limit",
+        def:"The temperature where the air can’t keep water vapor invisible anymore, so it starts turning into droplets (dew, fog, clouds).",
+        ascii:
+`cool air ↓
+vapor packed tight → droplets show up`
+      },
+      { term:"Condensation Nuclei", file:"CondNuclei.seed", type:"particles", alias:"droplet starters",
+        def:"Tiny particles floating in the air that water vapor can latch onto—basically the ‘starter kit’ for cloud droplets.",
+        ascii:
+`vapor:  . . . . .
+seed :    *   *
+drops:   (o) (o)`
+      },
+      { term:"Rain Shadow", file:"RainShadow.block", type:"pattern", alias:"mountain filter",
+        def:"A dry zone on the downwind side of a mountain where the air already dumped most of its moisture on the first side.",
+        ascii:
+`wind → ☁☁☁  /\\  ☔☔
+          /  \\____ ☀ dry side`
+      },
+      { term:"Residence Time", file:"ResidenceTime.lease", type:"time", alias:"how long it stays",
+        def:"How long water tends to hang out in one place (lake, aquifer, atmosphere) before it cycles somewhere else.",
+        ascii:
+`water in → [storage] → water out
+residence time = average “stay”`
+      },
+      { term:"Infiltration", file:"Infiltration.downlink", type:"movement", alias:"surface-to-soil",
+        def:"Water soaking down into the ground through pore spaces and cracks instead of running off the surface.",
+        ascii:
+`rain ↓↓↓
+soil ::::::::
+     ↓  ↓
+rock ________`
+      },
+      { term:"Recharge Zone", file:"RechargeZone.VIP", type:"location", alias:"refill ground",
+        def:"A spot where water can seep down far enough to refill an aquifer—like the refill port for the underground supply.",
+        ascii:
+`surface ↓
+permeable layer ↓↓↓
+AQUIFER [~~~~~~~~]`
+      },
+      { term:"Ground Water", file:"GroundWater.hidden", type:"storage", alias:"underfloor reserve",
+        def:"Water stored underground in the spaces between soil and rock—quiet, slow-moving, and usually the reason wells work.",
+        ascii:
+`pores in rock: [:: :: ::]
+water in pores: [~~ ~~ ~~]`
+      },
+      { term:"Zone of Aeration", file:"Aeration.mix", type:"layer", alias:"half-wet",
+        def:"The layer above the water table where pore spaces have both air and water (not fully saturated).",
+        ascii:
+`near surface
+[air + water]
+water table ↓`
+      },
+      { term:"Zone of Saturation", file:"Saturation.full", type:"layer", alias:"fully soaked",
+        def:"The layer below the water table where all pore spaces are filled with water—no air pockets left.",
+        ascii:
+`water table ─────
+below: [~~][~~][~~]`
+      },
+      { term:"Water Table", file:"WaterTable.line", type:"boundary", alias:"wet line",
+        def:"The underground boundary that marks where the ground goes from partly wet to fully saturated.",
+        ascii:
+`aeration (mixed)
+──────────────  ← water table
+saturation (full)`
+      },
+      { term:"Aquifer", file:"Aquifer.vault", type:"storage", alias:"sponge layer",
+        def:"A rock or sediment layer that can store groundwater and let it move through—enough to feed springs or wells.",
+        ascii:
+`layer: [:::::::]
+water: [~~~~~~~]
+well:     | |`
+      },
+      { term:"Watershed", file:"Watershed.basin", type:"system", alias:"drain-bowl",
+        def:"All the land that funnels rain/runoff to the same river, lake, or outlet—one big shared drainage area.",
+        ascii:
+`ridges  /\\  /\\
+runoff   \\__/  → river`
+      },
+      { term:"Sinkhole", file:"Sinkhole.drop", type:"hazard", alias:"trapdoor",
+        def:"A sudden collapse where the ground gives way into an underground void—usually because something below got dissolved, emptied, or weakened.",
+        ascii:
+`before: ________
+after : ___  ____
+          \\/`
+      },
+      { term:"Subsidence", file:"Subsidence.slow", type:"hazard", alias:"slow sink",
+        def:"Land gradually sinking because underground support gets compressed—often after too much groundwater is pumped out.",
+        ascii:
+`pump out water ↓
+pores compress ↓
+surface drops ↓`
+      },
+    ];
+
+    const list = document.getElementById("list");
+    const search = document.getElementById("search");
+    const randomBtn = document.getElementById("randomBtn");
+    const copyBtn = document.getElementById("copyBtn");
+
+    const termEl = document.getElementById("term");
+    const metaEl = document.getElementById("meta");
+    const defEl  = document.getElementById("def");
+    const asciiEl= document.getElementById("ascii");
+
+    const toast = document.getElementById("toast");
+    let toastTimer = null;
+    function ping(msg, danger=false){
+      toast.textContent = msg;
+      toast.classList.toggle("danger", !!danger);
+      toast.classList.add("show");
+      clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => toast.classList.remove("show"), 1600);
+    }
+
+    function escapeHtml(str){
+      return String(str)
+        .replaceAll("&","&amp;")
+        .replaceAll("<","&lt;")
+        .replaceAll(">","&gt;")
+        .replaceAll('"',"&quot;")
+        .replaceAll("'","&#039;");
+    }
+
+    function openRecord(r){
+      termEl.textContent = r.term.toUpperCase();
+      metaEl.innerHTML = `
+        <span>file: ${escapeHtml(r.file)}</span>
+        <span>type: ${escapeHtml(r.type)}</span>
+        <span>alias: ${escapeHtml(r.alias)}</span>
+      `;
+      defEl.textContent = r.def;
+
+      if(r.ascii){
+        asciiEl.style.display = "block";
+        asciiEl.textContent = r.ascii;
+      }else{
+        asciiEl.style.display = "none";
+        asciiEl.textContent = "";
+      }
+
+      ping(`OPENED // ${r.file}`);
+    }
+
+    function render(filter=""){
+      const q = filter.trim().toLowerCase();
+      const filtered = records.filter(r => {
+        if(!q) return true;
+        return (
+          r.term.toLowerCase().includes(q) ||
+          r.file.toLowerCase().includes(q) ||
+          r.type.toLowerCase().includes(q) ||
+          r.alias.toLowerCase().includes(q)
+        );
+      });
+
+      list.innerHTML = "";
+      filtered.forEach(r => {
+        const el = document.createElement("div");
+        el.className = "item";
+        el.tabIndex = 0;
+        el.innerHTML = `
+          <div class="row1">
+            <div class="fname">${escapeHtml(r.file)}</div>
+            <div class="type">${escapeHtml(r.type)}</div>
+          </div>
+          <div class="row2"><b>${escapeHtml(r.term)}</b> — ${escapeHtml(r.alias)}</div>
+        `;
+        el.addEventListener("click", () => openRecord(r));
+        el.addEventListener("keydown", (e) => {
+          if(e.key === "Enter" || e.key === " ") openRecord(r);
+        });
+        list.appendChild(el);
+      });
+
+      if(filtered.length === 0){
+        const el = document.createElement("div");
+        el.className = "item";
+        el.innerHTML = `
+          <div class="row1"><div class="fname">NO_MATCH.log</div><div class="type">info</div></div>
+          <div class="row2">try a different keyword.</div>
+        `;
+        list.appendChild(el);
+      }
+    }
+
+    search.addEventListener("input", () => render(search.value));
+    document.addEventListener("keydown", (e) => {
+      if(e.key === "/"){
+        e.preventDefault();
+        search.focus();
+      }
+    });
+
+    randomBtn.addEventListener("click", () => {
+      const r = records[Math.floor(Math.random() * records.length)];
+      openRecord(r);
+    });
+
+    copyBtn.addEventListener("click", async () => {
+      const text =
+`${termEl.textContent}
+${metaEl.textContent.replace(/\\s+/g," ").trim()}
+
+${defEl.textContent}
+
+${asciiEl.style.display==="block" ? asciiEl.textContent : ""}`.trim();
+
+      try{
+        await navigator.clipboard.writeText(text);
+        ping("COPIED // clipboard");
+      }catch{
+        ping("COPY BLOCKED // browser", true);
+      }
+    });
+
+    render("");
+    openRecord(records.find(r => r.term === "Aquifer") || records[0]);
+
+    // MATRIX EFFECT (0/1 rain)
+    const canvas = document.getElementById("matrix");
+    const ctx = canvas.getContext("2d");
+    let w, h, cols, drops;
+
+    function resize(){
+      w = canvas.width = window.innerWidth;
+      h = canvas.height = window.innerHeight;
+      cols = Math.floor(w / 14);
+      drops = Array(cols).fill(0).map(() => Math.random() * h);
+    }
+    window.addEventListener("resize", resize);
+    resize();
+
+    const chars = ["0","1"];
+    function draw(){
+      ctx.fillStyle = "rgba(5,6,7,0.14)";
+      ctx.fillRect(0,0,w,h);
+
+      ctx.font = "13px " + getComputedStyle(document.body).fontFamily;
+      for(let i=0;i<cols;i++){
+        const x = i * 14;
+        const y = drops[i];
+
+        // mixed brightness
+        const bright = Math.random() < 0.07;
+        ctx.fillStyle = bright ? "rgba(186,255,90,.72)" : "rgba(53,255,154,.38)";
+
+        const ch = chars[(Math.random()*chars.length)|0];
+        ctx.fillText(ch, x, y);
+
+        drops[i] += 14;
+        if(drops[i] > h + 40 && Math.random() > 0.975){
+          drops[i] = -Math.random()*200;
+        }
+      }
+      requestAnimationFrame(draw);
+    }
+    draw();
+  </script>
+</body>
+</html>
+    
+  </body>
+  
+</html>
